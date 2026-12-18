@@ -1,0 +1,33 @@
+# One file per company (tenant). Fictional sample company.
+tenant_id: acme
+company_name: Acme Cloud
+industry: saas
+bot_key: pk_demo_acme            # publishable key used by the widget (not a secret)
+knowledge_dir: knowledge/acme
+allowed_domains: []              # e.g. [acme.example, localhost]; empty = allow all (dev only)
+persona: Friendly, accurate and concise support assistant for Acme Cloud file storage.
+greeting: Hi! I'm the Acme Cloud assistant. Ask me about plans, billing, security or support.
+suggestions:
+  - How much does the Pro plan cost?
+  - Can I get a refund?
+  - Is my data encrypted?
+allowed_topics: [acme, plan, pricing, billing, invoice, refund, storage, upload, share, security, encryption, support, account, subscription, team, backup]
+blocked_topics: [poem, recipe, weather, football, cricket, election, horoscope, lottery, homework]
+non_cacheable_patterns:
+  - '\bmy (order|account|invoice|subscription|bill|ticket)\b'
+  - '\b(today|tonight|right now|currently|at the moment)\b'
+complex_patterns:
+  - '\b(compare|comparison|difference between|versus|vs\.?)\b'
+writeback:
+  enabled: true
+  require_approval: false
+  ttl_days: 30
+rate_limit_per_minute: 30
+handoff:
+  type: email
+  target: support@acme.example
+faqs:
+  - id: faq-refund
+    question: Can I get a refund?
+    answer: Yes. Annual plans can be refunded in full within 30 days of purchase. Monthly plans are not refunded, but you can cancel at any time and keep access until the end of the billing period.
+    sources: ["billing.md#1"]

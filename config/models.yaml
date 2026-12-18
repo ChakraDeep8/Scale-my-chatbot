@@ -1,0 +1,62 @@
+# Shared model configuration for every tenant.
+# Secrets are never written here: api_key_env names an environment variable.
+
+embedder:
+  # Default: dependency-free hashing embedder (works offline, word-overlap quality).
+  type: hashing
+  dim: 1024
+  # Thresholds are calibrated per embedder; tenants can override them.
+  thresholds:
+    scope_in: 0.30
+    scope_out: 0.12
+    cache_direct: 0.80
+    cache_near: 0.55
+    min_retrieval: 0.20
+    min_support: 0.5
+  # Production: a real embedding model behind an OpenAI-compatible /embeddings endpoint.
+  # Re-tune the thresholds after switching (typical: cache_direct 0.92, cache_near 0.85).
+  # type: openai_compatible
+  # base_url: ${LOCAL_LLM_URL:-http://localhost:11434/v1}
+  # model: nomic-embed-text
+  # dim: 768
+
+providers:
+  # Always available, needs no model: answers with sentences copied from the knowledge base.
+  extractive:
+    type: extractive
+    min_overlap: 0.55   # share of the question that the picked sentences must cover
+
+  # ---- Your own models (uncomment once the model server is running) ----
+  # Ollama:     ollama serve   -> http://localhost:11434/v1   (model = the Ollama tag)
+  # llama.cpp:  llama-server -m D:\backup\models\<file>.gguf --port 8080 -> http://localhost:8080/v1
+  # LM Studio:  http://localhost:1234/v1
+  # vLLM:       vllm serve <model> -> http://<host>:8000/v1
+  #
+  # local-small:
+  #   type: openai_compatible
+  #   base_url: ${LOCAL_LLM_URL:-http://localhost:11434/v1}
+  #   model: REPLACE_WITH_SMALL_MODEL      # e.g. a 1-8B instruct model
+  #   timeout: 20
+  #   max_tokens: 400
+  #   temperature: 0.1
+  #
+  # local-large:
+  #   type: openai_compatible
+  #   base_url: ${LOCAL_LARGE_LLM_URL:-http://localhost:11434/v1}
+  #   model: REPLACE_WITH_LARGE_MODEL      # e.g. a 14-70B instruct model
+  #   timeout: 60
+  #   max_tokens: 600
+  #
+  # hosted-large:                          # optional cloud fallback
+  #   type: openai_compatible
+  #   base_url: https://api.example.com/v1
+  #   model: REPLACE_ME
+  #   api_key_env: REMOTE_LLM_API_KEY
+
+# Each tier is an ordered fallback list: the first healthy provider answers.
+tiers:
+  small: [extractive]
+  large: [extractive]
+  # With local models:
+  # small: [local-small, extractive]
+  # large: [local-large, local-small, extractive]
