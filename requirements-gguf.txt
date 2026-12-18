@@ -1,0 +1,5 @@
+# Optional: load GGUF model files directly (providers/embedder of type "gguf").
+# CPU build shown; for an NVIDIA GPU install a CUDA build of llama-cpp-python instead
+# (see https://github.com/abetlen/llama-cpp-python#installation).
+-r requirements.txt
+llama-cpp-python>=0.3

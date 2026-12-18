@@ -13,6 +13,11 @@ embedder:
     cache_near: 0.55
     min_retrieval: 0.20
     min_support: 0.5
+  # Local GGUF embedding model loaded in-process (needs requirements-gguf.txt):
+  # type: gguf
+  # model_path: ${MODELS_DIR:-D:/backup/models}/REPLACE_WITH_EMBEDDING_MODEL.gguf
+  # n_gpu_layers: -1
+  #
   # Production: a real embedding model behind an OpenAI-compatible /embeddings endpoint.
   # Re-tune the thresholds after switching (typical: cache_direct 0.92, cache_near 0.85).
   # type: openai_compatible
@@ -26,7 +31,26 @@ providers:
     type: extractive
     min_overlap: 0.55   # share of the question that the picked sentences must cover
 
-  # ---- Your own models (uncomment once the model server is running) ----
+  # ---- Your own GGUF models, loaded directly by the app (no model server) ----
+  # Needs: pip install -r requirements-gguf.txt  (on the PC that holds the models)
+  # Find candidates with: python -m chatbot.tools.scan_models "D:\backup\models"
+  #
+  # gguf-small:
+  #   type: gguf
+  #   model_path: ${MODELS_DIR:-D:/backup/models}/REPLACE_WITH_SMALL_MODEL.gguf
+  #   n_ctx: 8192          # context window; larger uses more memory
+  #   n_gpu_layers: -1     # -1 = all layers on the GPU, 0 = CPU only
+  #   max_tokens: 400
+  #   preload: true        # load at startup instead of on the first question
+  #
+  # gguf-large:
+  #   type: gguf
+  #   model_path: ${MODELS_DIR:-D:/backup/models}/REPLACE_WITH_LARGE_MODEL.gguf
+  #   n_ctx: 8192
+  #   n_gpu_layers: -1
+  #   max_tokens: 600
+  #
+  # ---- Or serve models with a separate server (uncomment once it is running) ----
   # Ollama:     ollama serve   -> http://localhost:11434/v1   (model = the Ollama tag)
   # llama.cpp:  llama-server -m D:\backup\models\<file>.gguf --port 8080 -> http://localhost:8080/v1
   # LM Studio:  http://localhost:1234/v1
@@ -57,6 +81,9 @@ providers:
 tiers:
   small: [extractive]
   large: [extractive]
-  # With local models:
+  # With GGUF files loaded in-process:
+  # small: [gguf-small, extractive]
+  # large: [gguf-large, gguf-small, extractive]
+  # With a model server:
   # small: [local-small, extractive]
   # large: [local-large, local-small, extractive]

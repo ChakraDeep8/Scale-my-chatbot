@@ -25,4 +25,4 @@ def test_scan_classifies_models(tmp_path, capsys):
     assert roles["Big 70B Instruct"][0] == "large tier"
     assert roles["nomic-embed-text-v1.5"][0] == "embedder"
     assert main([str(tmp_path)]) == 0
-    assert "local-small" in capsys.readouterr().out
+    assert "type: gguf" in capsys.readouterr().out

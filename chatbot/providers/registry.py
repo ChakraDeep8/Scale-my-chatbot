@@ -23,6 +23,14 @@ def build_provider(name: str, cfg: dict) -> Provider:
             max_tokens=int(cfg.get("max_tokens", 400)),
             temperature=float(cfg.get("temperature", 0.1)), extra_body=cfg.get("extra_body"),
         )
+    if kind == "gguf":
+        from .gguf import GGUFProvider
+        return GGUFProvider(
+            name=name, model_path=cfg["model_path"], n_ctx=int(cfg.get("n_ctx", 8192)),
+            n_gpu_layers=int(cfg.get("n_gpu_layers", -1)), n_threads=cfg.get("n_threads"),
+            chat_format=cfg.get("chat_format"), max_tokens=int(cfg.get("max_tokens", 400)),
+            temperature=float(cfg.get("temperature", 0.1)), preload=bool(cfg.get("preload", False)),
+        )
     raise ValueError(f"provider {name!r}: unknown type {kind!r}")
 
 

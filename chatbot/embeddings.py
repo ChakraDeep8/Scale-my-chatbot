@@ -100,4 +100,9 @@ def build_embedder(cfg: dict) -> Embedder:
         return OpenAICompatEmbedder(base_url=cfg["base_url"], model=cfg["model"],
                                     dim=int(cfg["dim"]), api_key_env=cfg.get("api_key_env"),
                                     timeout=float(cfg.get("timeout", 30)))
+    if kind == "gguf":
+        from .providers.gguf import GGUFEmbedder
+        return GGUFEmbedder(model_path=cfg["model_path"], dim=cfg.get("dim"),
+                            n_ctx=int(cfg.get("n_ctx", 2048)),
+                            n_gpu_layers=int(cfg.get("n_gpu_layers", -1)))
     raise ValueError(f"unknown embedder type: {kind}")

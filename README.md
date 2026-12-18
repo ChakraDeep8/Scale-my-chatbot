@@ -23,7 +23,8 @@ The full architecture is in [`docs/system-design.md`](docs/system-design.md). Th
 | Multi-tenant | one YAML file per company; the tenant comes from a signed session token, never from the request; origin allowlist; per-tenant rate limits |
 | Widget | `widget.js` (Shadow DOM, streaming, citations, 👍/👎 feedback) and a demo page at `/demo` |
 | Admin API | re-index, analytics (share per layer, p50/p95 latency, knowledge gaps), FAQ create/approve/delete, a sandbox `/test` that shows the full trace |
-| Model scanner | `python -m chatbot.tools.scan_models <folder>` lists local models and suggests their role |
+| GGUF models | `type: gguf` loads `.gguf` files in-process with llama.cpp (chat models and embedding models), lazily or at startup, falling back to the next provider on failure |
+| Model scanner | `python -m chatbot.tools.scan_models <folder>` reads GGUF metadata and suggests each model's role and config |
 
 **No model is required to run it.** Until you connect your own models, both tiers use the built-in `extractive` provider. It answers by quoting the best-matching sentences from your documents, so it never makes things up, but it cannot paraphrase or reason.
 
@@ -44,28 +45,42 @@ curl -s -X POST localhost:8000/v1/admin/acme/test -H "X-Admin-Token: $ADMIN_TOKE
      -H 'Content-Type: application/json' -d '{"message":"Do schools get a discount?"}'
 ```
 
-## Plug in your own models (e.g. from `D:\backup\models`)
+## Plug in your own models (GGUF files, e.g. from `D:\backup\models`)
 
-1. **See what you have** (read-only; it never changes your files):
+GGUF files can be loaded **directly by the app**. No separate model server is needed.
+
+1. **See what you have.** This is read-only; it never changes your files:
    ```powershell
    python -m chatbot.tools.scan_models "D:\backup\models"
    ```
-   It prints each model's size, quantization, parameter count, context length, the memory it needs, and a suggested role (embedder / small tier / large tier), plus a ready-to-edit config snippet.
-2. **Serve the models** with anything that speaks the OpenAI-style API:
-   - **llama.cpp**: `llama-server -m "D:\backup\models\<small>.gguf" --port 8080 -c 8192`
-   - **Ollama**: `ollama serve`. To import a GGUF, write a Modelfile with `FROM <path>.gguf` and run `ollama create`.
-   - **LM Studio**: start its local server (port 1234).
-   - **vLLM**: `vllm serve <hf-folder>` (needs an NVIDIA GPU).
-3. **Point the bot at them** in `config/models.yaml`. Uncomment `local-small` and `local-large`, set `base_url` and `model`, then set the tiers:
+   It prints each model's size, quantization, parameter count, context length and the memory it needs. It suggests a role for each (embedder / small tier / large tier) and prints `config/models.yaml` entries ready to paste.
+2. **Install the GGUF runtime** on the PC that holds the models:
+   `pip install -r requirements-gguf.txt` (installs `llama-cpp-python`). For an NVIDIA GPU, install its CUDA build instead. Otherwise the models run on the CPU, which is much slower.
+3. **Point the bot at the files** in `config/models.yaml`:
    ```yaml
+   providers:
+     gguf-small:
+       type: gguf
+       model_path: "D:/backup/models/<small-instruct-model>.gguf"
+       n_ctx: 8192          # context window; larger uses more memory
+       n_gpu_layers: -1     # -1 = all layers on GPU, 0 = CPU only, or a number to split
+       preload: true        # load at startup instead of on the first question
+     gguf-large:
+       type: gguf
+       model_path: "D:/backup/models/<large-instruct-model>.gguf"
    tiers:
-     small: [local-small, extractive]               # extractive = last-resort fallback
-     large: [local-large, local-small, extractive]
+     small: [gguf-small, extractive]               # extractive = last-resort fallback
+     large: [gguf-large, gguf-small, extractive]
    ```
-   A tenant can override its tiers in its own YAML file (for example, the enterprise tenants on bigger models).
-4. **Optional, recommended:** switch the embedder to a real embedding model (`type: openai_compatible`, e.g. nomic-embed / bge / e5 served with `--embedding`). Then re-tune the thresholds. The defaults in `models.yaml` are calibrated for the hashing embedder.
+   The chat template stored inside the GGUF file is used automatically. If a model has none, set `chat_format` (e.g. `chatml`, `llama-3`). If a file is missing or fails to load, the tier falls back to the next provider in its list.
+   You can set `MODELS_DIR` in `.env` and write `${MODELS_DIR}/file.gguf`.
+4. **Optional, recommended:** use a GGUF embedding model (nomic-embed, bge, e5, gte) with `embedder: {type: gguf, model_path: ...}`. Then re-tune the thresholds: the defaults are calibrated for the built-in hashing embedder.
 
-Any model that follows the protocol works: answer only from the context, cite chunks as `[c1]`, and reply `INSUFFICIENT` when the answer isn't there. The prompt in `chatbot/providers/base.py` asks for exactly this. Reasoning models' `<think>` blocks are stripped. To support a provider with a different API, subclass `ChatModelProvider` and implement `generate()`.
+**Memory rule of thumb:** a Q4_K_M model needs about 0.6 GB per billion parameters plus about 1 GB for context. For example, 7-8B needs about 6 GB and 14B about 10 GB. When small and large are both preloaded, both have to fit at the same time.
+
+**Other ways to serve models:** anything that speaks the OpenAI-style API also works with `type: openai_compatible`. That includes llama.cpp `llama-server`, Ollama, LM Studio and vLLM. Use one of these when several app instances share one GPU server.
+
+Any model that follows the protocol works: answer only from the context, cite chunks as `[c1]`, and reply `INSUFFICIENT` when the answer isn't there. The prompt in `chatbot/providers/base.py` asks for exactly this. Reasoning models' `<think>` blocks are stripped. To support another runtime, subclass `ChatModelProvider` and implement `generate()`.
 
 ## Add a company (tenant)
 

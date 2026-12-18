@@ -197,17 +197,27 @@ def config_snippet(models: list[ModelInfo]) -> str:
     small = [m for m in models if m.role == "small tier"]
     large = [m for m in models if m.role == "large tier"]
     emb = [m for m in models if m.role == "embedder"]
-    lines = ["# Suggested config/models.yaml entries (serve the files with llama.cpp, Ollama or vLLM first)"]
-    for label, group, port in (("local-small", small, 8080), ("local-large", large, 8081)):
-        if group:
-            pick = max(group, key=lambda m: m.params_b or 0) if label == "local-small" else min(group, key=lambda m: m.est_memory_gb)
-            lines += [f"#   llama-server -m \"{pick.path}\" --port {port} -c 8192",
-                      f"  {label}:", "    type: openai_compatible",
-                      f"    base_url: http://localhost:{port}/v1", f"    model: \"{pick.name}\""]
-    if emb:
-        lines += [f"#   llama-server -m \"{emb[0].path}\" --port 8082 --embedding",
-                  "embedder:", "  type: openai_compatible", "  base_url: http://localhost:8082/v1",
-                  f"  model: \"{emb[0].name}\"", "  dim: REPLACE_WITH_EMBEDDING_SIZE"]
+    lines = ["# Suggested config/models.yaml entries. Check that NEEDS GB fits your GPU/RAM first.",
+             "providers:"]
+    picks = []
+    if small:
+        picks.append(("gguf-small", max(small, key=lambda m: m.params_b or 0), 400))
+    if large:
+        picks.append(("gguf-large", min(large, key=lambda m: m.est_memory_gb), 600))
+    for label, m, max_tokens in picks:
+        if m.format == "gguf":
+            lines += [f"  {label}:", "    type: gguf", f"    model_path: \"{Path(m.path).as_posix()}\"",
+                      f"    n_ctx: {min(m.context_length or 8192, 8192)}", "    n_gpu_layers: -1",
+                      f"    max_tokens: {max_tokens}"]
+        else:
+            lines += [f"  # {label}: {m.path} is not GGUF; serve it with vLLM and use openai_compatible"]
+    if picks:
+        names = [p[0] for p in picks]
+        lines += ["tiers:", f"  small: [{names[0]}, extractive]",
+                  f"  large: [{', '.join(reversed(names))}, extractive]"]
+    if emb and emb[0].format == "gguf":
+        lines += ["embedder:   # after switching, re-tune the thresholds (start: cache_direct 0.92, cache_near 0.85)",
+                  "  type: gguf", f"  model_path: \"{Path(emb[0].path).as_posix()}\""]
     return "\n".join(lines)
 
 
